@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Flash Card App</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffffff">
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<!-- MENU -->
+<div id="menuScreen">
+    <h1>フラッシュカード</h1>
+    <button id="studyBtn">学習画面</button>
+    <button id="adminBtn">管理画面</button>
+</div>
+
+<!-- STUDY -->
+<div id="studyScreen" style="display:none">
+    <h2 id="deckTitle">学習画面</h2>
+
+    <div id="card">カードを選択してください</div>
+
+    <div>
+        <button id="prevBtn">← 前</button>
+        <button id="nextBtn">次 →</button>
+    </div>
+
+    <br>
+    <button id="backMenu1">メニューへ戻る</button>
+</div>
+
+<!-- ADMIN -->
+<div id="adminScreen" style="display:none">
+    <h2>管理画面</h2>
+
+    <h3>デッキ作成（CSV取込）</h3>
+
+    <input type="text" id="deckName" placeholder="デッキ名（任意）"><br>
+    <input type="file" id="csvFile" accept=".csv">
+
+    <hr>
+
+    <h3>デッキ一覧（クリックで学習開始）</h3>
+    <div id="deckList"></div>
+
+    <hr>
+
+    <h3>バックアップ</h3>
+
+    <button id="exportBtn">JSON書き出し</button><br><br>
+    <input type="file" id="importJson" accept=".json">
+
+    <br><br>
+    <button id="backMenu2">メニューへ戻る</button>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+let decks = JSON.parse(localStorage.getItem("decks")) || {};
+let currentDeck = null;
+let cards = [];
+let currentIndex = 0;
+let showFront = true;
+
+/* 画面 */
+const menuScreen = document.getElementById("menuScreen");
+const studyScreen = document.getElementById("studyScreen");
+const adminScreen = document.getElementById("adminScreen");
+const card = document.getElementById("card");
+const deckTitle = document.getElementById("deckTitle");
+
+function showMenu(){
+    menuScreen.style.display="block";
+    studyScreen.style.display="none";
+    adminScreen.style.display="none";
+}
+
+function showStudy(){
+    menuScreen.style.display="none";
+    studyScreen.style.display="block";
+    adminScreen.style.display="none";
+}
+
+function showAdmin(){
+    menuScreen.style.display="none";
+    studyScreen.style.display="none";
+    adminScreen.style.display="block";
+    renderDeckList();
+}
+
+/* ボタン */
+document.getElementById("studyBtn").onclick = showStudy;
+document.getElementById("adminBtn").onclick = showAdmin;
+document.getElementById("backMenu1").onclick = showMenu;
+document.getElementById("backMenu2").onclick = showMenu;
+
+/* 保存 */
+function saveDecks(){
+    localStorage.setItem("decks", JSON.stringify(decks));
+}
+
+/* デッキ一覧 */
+function renderDeckList(){
+    const list=document.getElementById("deckList");
+    list.innerHTML="";
+
+    Object.keys(decks).forEach(name=>{
+        const btn=document.createElement("button");
+        btn.textContent=name;
+
+        btn.onclick=()=>{
+            currentDeck=name;
+            cards=decks[name];
+            currentIndex=0;
+            showFront=true;
+            deckTitle.textContent=name;
+            showStudy();
+            showCard();
+        };
+
+        list.appendChild(btn);
+    });
+}
+
+/* CSV */
+document.getElementById("csvFile").addEventListener("change", e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+
+    const reader=new FileReader();
+
+    reader.onload=ev=>{
+        const lines=ev.target.result.split(/\r?\n/);
+        const name=document.getElementById("deckName").value || file.name;
+
+        if(decks[name]){
+            if(!confirm("上書きしますか？")) return;
+        }
+
+        decks[name]=[];
+
+        lines.forEach(line=>{
+            if(!line.trim()) return;
+
+            const parts=line.split(",");
+            if(parts.length>=2){
+                decks[name].push({
+                    front:parts[0].trim(),
+                    back:parts[1].trim()
+                });
+            }
+        });
+
+        saveDecks();
+        renderDeckList();
+        alert("追加完了");
+    };
+
+    reader.readAsText(file);
+});
+
+/* JSON Export */
+document.getElementById("exportBtn").onclick=()=>{
+    const blob=new Blob([JSON.stringify(decks,null,2)],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="flashcards.json";
+    a.click();
+};
+
+/* JSON Import */
+document.getElementById("importJson").addEventListener("change", e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+
+    const reader=new FileReader();
+
+    reader.onload=ev=>{
+        try{
+            decks=JSON.parse(ev.target.result);
+            saveDecks();
+            renderDeckList();
+            alert("読み込み完了");
+        }catch{
+            alert("JSONエラー");
+        }
+    };
+
+    reader.readAsText(file);
+});
+
+/* カード表示 */
+function showCard(){
+    if(cards.length===0){
+        card.textContent="カードなし";
+        return;
+    }
+
+    const c=cards[currentIndex];
+    card.textContent=showFront?c.front:c.back;
+}
+
+card.onclick=()=>{
+    showFront=!showFront;
+    showCard();
+};
+
+document.getElementById("nextBtn").onclick=()=>{
+    if(cards.length===0)return;
+    currentIndex=(currentIndex+1)%cards.length;
+    showFront=true;
+    showCard();
+};
+
+document.getElementById("prevBtn").onclick=()=>{
+    if(cards.length===0)return;
+    currentIndex=(currentIndex-1+cards.length)%cards.length;
+    showFront=true;
+    showCard();
+};
+
+showMenu();
+});
+
+/* SW登録 */
+if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("sw.js")
+    .then(()=>console.log("SW登録成功"))
+    .catch(err=>console.log("SW失敗",err));
+}
+</script>
+
+</body>
+</html>
